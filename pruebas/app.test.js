@@ -147,19 +147,20 @@ const plat = 'plataforma@prueba.test'; await q(`insert into comun.negocios (slug
   await p.context().setGeolocation({ latitude: 37.37601, longitude: -5.99852, accuracy: 12 }); await p.context().grantPermissions(['geolocation'], { origin: WEB });
   await p.reload(); await p.waitForSelector('#pausa'); await p.click('#pausa'); await p.waitForSelector('[data-tipo=vuelta]'); await p.waitForSelector('text=/Pausa guardada/'); f = await fichajes('lucia@prueba.test');
   es('la pausa guarda la ubicación', f[1].tipo === 'pausa' && f[1].ubicacion === 'ok' && f[1].lat === 37.37601, f[1]); await p.foto('08-pausa');
-  await p.context().clearPermissions(); await espera(2800); await p.click('#fichar'); await p.waitForSelector('text=/Vuelta de la pausa guardada/', { timeout: 9000 }); f = await fichajes('lucia@prueba.test');
-  es('sin permiso de ubicación, ficha igual', f.length === 3 && ['denegada', 'sin_senal'].includes(f[2].ubicacion), f[2]);
+  await p.context().clearPermissions(); await (await p.context().newCDPSession(p)).send('Browser.setPermission', { permission: { name: 'geolocation' }, setting: 'denied', origin: WEB }); await espera(2800); await p.click('#fichar'); await p.waitForSelector('text=/Vuelta de la pausa guardada/', { timeout: 9000 }); f = await fichajes('lucia@prueba.test');
+  es('sin permiso de ubicación, ficha igual', f.length === 3 && f[2].ubicacion === 'denegada' && f[2].lat === null, f[2]);
 
   // ---------- 5. sin internet ----------
   await p.evaluate(() => navigator.serviceWorker.ready); await espera(500);
   await p.cortar(true); await p.reload(); await p.waitForSelector('#fichar');
   es('abre sin red con lo guardado', /Llevas trabajando/.test(await p.dice())); es('avisa con la hora de los datos', /Sin conexión · datos de hoy a las \d/.test(await p.locator('.banda').innerText()), await p.locator('.banda').innerText());
+  await p.evaluate(() => { navigator.geolocation.getCurrentPosition = () => {}; });   // GPS que nunca contesta
   await p.click('#fichar-salida, [data-tipo=salida]'); if (await p.isVisible('#preg')) await p.click('#preg-si'); await p.waitForSelector('text=/Salida guardada en el móvil/', { timeout: 9000 }); await p.waitForSelector('text=1 fichaje se enviará solo'); es('sin red: nunca dice que está fichado', /Pendiente/.test(await p.locator('#hoy').innerText())); await p.foto('09-sin-red');
   await p.click('[data-p=mios]'); await p.waitForSelector('#periodo'); es('Mis fichajes sin red', /Pendiente de enviar/.test(await p.dice())); await p.foto('10-mis-fichajes-sin-red');
   const [bajada] = await Promise.all([p.waitForEvent('download'), p.click('#pdf')]); es('PDF sin red', fs.readFileSync(await bajada.path()).subarray(0, 5).toString() === '%PDF-');
   await p.reload(); await p.waitForSelector('#periodo'); es('se recarga sin red y sigue en su sitio', (await p.locator('[aria-current]').innerText()).includes('Mis fichajes')); es('nada llegó a la base', (await fichajes('lucia@prueba.test')).length === 3);
   await p.cortar(false); await p.waitForFunction(() => !document.querySelector('.banda'), null, { timeout: 15000 }); await espera(500); f = await fichajes('lucia@prueba.test');
-  es('al volver la red se envía sola y una vez', f.length === 4 && f[3].tipo === 'salida' && f[3].sin_red === true, f.length); es('sin red cuenta la hora del móvil', f[3] && +f[3].hora === +f[3].hora_movil);
+  es('al volver la red se envía sola y una vez', f.length === 4 && f[3].tipo === 'salida' && f[3].sin_red === true, f.length); es('GPS que no contesta: ficha igual', f[3] && f[3].ubicacion === 'sin_senal', f[3]); es('sin red cuenta la hora del móvil', f[3] && +f[3].hora === +f[3].hora_movil);
 
   // ---------- 6. solo Supabase cortado ----------
   await p.click('[data-p=fichar]'); red = 'cortado'; await p.reload(); await p.waitForSelector('[data-tipo=entrada]'); await p.waitForSelector('.banda');

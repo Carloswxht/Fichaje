@@ -1,0 +1,12 @@
+/* Fichaje · plataforma, con el estilo de autonomIA Lab (bases): fondo casi negro, un solo azul y la «a» redonda. */
+@font-face { font-family: 'Space Grotesk A'; font-weight: 600; font-display: swap; src: url('/fuentes/space-grotesk-600-a-redonda.woff2') format('woff2'); }
+@font-face { font-family: 'Work Sans A'; font-weight: 400; font-display: swap; src: url('/fuentes/work-sans-400-a-redonda.woff2') format('woff2'); }
+@font-face { font-family: 'Work Sans A'; font-weight: 600; font-display: swap; src: url('/fuentes/work-sans-600-a-redonda.woff2') format('woff2'); }
+@font-face { font-family: 'autonomIA Mono'; font-weight: 600; font-display: swap; src: url('/fuentes/autonomia-mono-600-a-redonda.woff2') format('woff2'); }
+:root { --fondo: #0A0B0D; --capa: #121418; --texto: #E8EAED; --suave: #9AA0A9; --linea: #262A31; --linea2: #1E2127; --borde: #343943; --negro: #2563EB; --verde: #3B82F6; --enlace: #60A5FA; --info: #131B2B; --rojo: #B42318;
+  --letra: 'Work Sans A', 'Work Sans', system-ui, sans-serif; --titulos: 'Space Grotesk A', 'Space Grotesk', system-ui, sans-serif; }
+.lab { color-scheme: dark; }
+.cab-lab { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--linea); } .corchetes { font-family: 'autonomIA Mono', ui-monospace, monospace; font-weight: 600; font-size: .9375rem; } .mono { font-family: 'autonomIA Mono', ui-monospace, monospace; font-size: .75rem; color: var(--suave); }
+.lab .cuerpo { padding-top: 1rem; } .lab .tarjeta:not(.lista) { display: flex; flex-direction: column; gap: .75rem; } .lab .tarjeta p { margin: 0; }
+.enlace-empresa b, .enlace-empresa code { display: block; } .enlace-empresa code { font-size: .8125rem; color: var(--suave); overflow-wrap: anywhere; }
+.lab .error { background: #2A1416; border-color: #5A2A2A; color: #FCA5A5; } .lab .aviso-flotante { background: #E8EAED; color: #0A0B0D; } .lab .marcar { background: none; }

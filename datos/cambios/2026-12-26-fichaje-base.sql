@@ -664,7 +664,7 @@ language sql stable security definer set search_path = '' as $$
     'fondo', privado.color_legible_fichaje(m->>'color'), 'tarjeta', '#FFFFFF', 'texto', '#101828',
     'acento', privado.color_legible_fichaje(m->>'color'),
     'responder_a', nullif(btrim(n.correo_legal), ''),
-    'entrar', case when n.slug ~ '^[a-z0-9][a-z0-9-]{1,39}$' then 'https://fichaje.autonomialab.es/panel/?e=' || n.slug end))
+    'entrar', case when n.slug ~ '^[a-z0-9][a-z0-9-]{1,39}$' then 'https://fichaje.autonomialab.es/?e=' || n.slug end))
   from comun.negocios n cross join lateral (select privado.marca_fichaje(n.id) as m) x
   where n.id = p_negocio and n.tipo = 'fichaje'
 $$;

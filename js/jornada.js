@@ -80,6 +80,20 @@
   function total(js) { return js.reduce(function (s, j) { return s + (j.salida || (j.abierta && !j.larga) ? j.trabajado : 0); }, 0); }
   function duracion(ms) { var m = Math.floor(ms / MIN), h = Math.floor(m / 60); m = m % 60; return h ? h + ' h' + (m ? ' ' + m + ' min' : '') : m + ' min'; }
 
+  // Filas del registro de UNA persona entre dos días: cada jornada con todo lo suyo, y lo que no cuenta (anulado, rechazado,
+  // pendiente de aprobar) en su día. Es lo que enseñan la lista, el detalle y el informe: nada se queda fuera.
+  function filas(registro, u, desde, hasta, zona, ahora) {
+    var es = efectivos(registro).filter(function (e) { return e.u === u; }), js = jornadas(es, zona, ahora), r = [];
+    js.forEach(function (j) { r.push({ dia: j.dia, j: j, eventos: j.eventos.slice() }); });
+    es.filter(function (e) { return !cuenta(e); }).forEach(function (e) {
+      var d = dia(e.hora, zona), f = r.filter(function (x) { return x.j && x.j.entrada && e.hora >= x.j.entrada && e.hora <= (x.j.salida || x.j.entrada + LARGA); })[0] || r.filter(function (x) { return x.dia === d; })[0];
+      if (!f) { f = { dia: d, j: null, eventos: [] }; r.push(f); }
+      f.eventos.push(e);
+    });
+    r.forEach(function (f) { f.eventos.sort(function (a, b) { return a.hora - b.hora; }); });
+    return r.filter(function (f) { return f.dia >= desde && f.dia <= hasta; }).sort(function (a, b) { return a.eventos[0].hora - b.eventos[0].hora; });
+  }
+
   // El turno puesto por el encargado para un día: [[ini, fin], …] en instantes. Vacío si ese día no trabaja.
   function turno(horario, d, zona) {
     var t = (horario || {})[semanaDe(d)], r = []; if (!t) return r;
@@ -94,6 +108,6 @@
   }
   var TIPOS = { entrada: 'Entrada', salida: 'Salida', pausa: 'Empieza la pausa', vuelta: 'Vuelve de la pausa' };
   var A = { MIN: MIN, HORA: HORA, partes: partes, dia: dia, hora: hora, horaLarga: horaLarga, instante: instante, sumar: sumar, semanaDe: semanaDe, lunes: lunes, finDeMes: finDeMes, efectivos: efectivos, cuenta: cuenta,
-    jornadas: jornadas, estado: estado, total: total, duracion: duracion, turno: turno, textoTurno: textoTurno, horasSemana: horasSemana, TIPOS: TIPOS };
+    jornadas: jornadas, filas: filas, estado: estado, total: total, duracion: duracion, turno: turno, textoTurno: textoTurno, horasSemana: horasSemana, TIPOS: TIPOS };
   if (typeof module !== 'undefined' && module.exports) module.exports = A; else raiz.FichajeJornada = A;
 })(this);

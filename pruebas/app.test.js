@@ -147,7 +147,7 @@ const plat = 'plataforma@prueba.test'; await q(`insert into comun.negocios (slug
   await p.context().setGeolocation({ latitude: 37.37601, longitude: -5.99852, accuracy: 12 }); await p.context().grantPermissions(['geolocation'], { origin: WEB });
   await p.reload(); await p.waitForSelector('#pausa'); await p.click('#pausa'); await p.waitForSelector('[data-tipo=vuelta]'); await p.waitForSelector('text=/Pausa guardada/'); f = await fichajes('lucia@prueba.test');
   es('la pausa guarda la ubicación', f[1].tipo === 'pausa' && f[1].ubicacion === 'ok' && f[1].lat === 37.37601, f[1]); await p.foto('08-pausa');
-  await p.context().clearPermissions(); await (await p.context().newCDPSession(p)).send('Browser.setPermission', { permission: { name: 'geolocation' }, setting: 'denied', origin: WEB }); await espera(2800); await p.click('#fichar'); await p.waitForSelector('text=/Vuelta de la pausa guardada/', { timeout: 9000 }); f = await fichajes('lucia@prueba.test');
+  await p.context().clearPermissions(); await p.evaluate(() => { navigator.geolocation.getCurrentPosition = (bien, mal) => mal({ code: 1 }); }); await espera(2800); await p.click('#fichar'); await p.waitForSelector('text=/Vuelta de la pausa guardada/', { timeout: 9000 }); f = await fichajes('lucia@prueba.test');
   es('sin permiso de ubicación, ficha igual', f.length === 3 && f[2].ubicacion === 'denegada' && f[2].lat === null, f[2]);
 
   // ---------- 5. sin internet ----------
@@ -164,7 +164,7 @@ const plat = 'plataforma@prueba.test'; await q(`insert into comun.negocios (slug
 
   // ---------- 6. solo Supabase cortado ----------
   await p.click('[data-p=fichar]'); red = 'cortado'; await p.reload(); await p.waitForSelector('[data-tipo=entrada]'); await p.waitForSelector('.banda');
-  es('con solo Supabase cortado, abre', true); await p.click('#fichar'); await p.waitForSelector('text=/Entrada guardada en el móvil/', { timeout: 15000 }); red = 'bien'; await p.evaluate(() => window.dispatchEvent(new Event('online')));
+  es('con solo Supabase cortado, abre', true); await p.click('#fichar'); await p.waitForSelector('text=/Entrada guardada en el móvil/', { timeout: 15000 }); red = 'bien';   // el móvil no avisa de que ha vuelto: la app lo nota sola
   await p.waitForFunction(() => !document.querySelector('.banda'), null, { timeout: 15000 }); es('y se envía al volver', (await fichajes('lucia@prueba.test')).length === 5);
   // La respuesta se pierde por el camino: el móvil lo manda otra vez y la base guarda uno.
   let perdida = false; await p.context().route(SB + '/rest/v1/rpc/fichar_fichaje', async (r) => { if (r.request().method() === 'OPTIONS' || perdida) return r.fallback(); perdida = true; const s = leer(r.request().headers().authorization).sub; await como(s, 'select public.fichar_fichaje($1) r', [JSON.stringify(r.request().postDataJSON().p)]); return r.abort(); });

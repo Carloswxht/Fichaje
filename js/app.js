@@ -252,6 +252,8 @@
   raiz.addEventListener('offline', function () { sinRed = true; U.repintar(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && yo) alDia(); });
   setInterval(function () { if (!document.hidden && yo) alDia(); }, 120000);
+  // Hay redes que dicen estar y no están (el wifi de un bar), y al volver no avisan: mientras algo falle, se intenta cada 10 segundos.
+  setInterval(function () { if (!document.hidden && yo && sinRed && !caducada && navigator.onLine !== false) alDia(); }, 10000);
 
   E.medirBarra(); E.vigilarErrores(); E.servicio('/sw.js'); E.alPoderInstalar(function () { if (yo) U.repintar(); });
   U.vigilarVersion(function () { return !C.ocupada() && Date.now() > bloqueo; });

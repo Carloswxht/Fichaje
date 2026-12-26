@@ -289,6 +289,7 @@
   raiz.addEventListener('offline', function () { sinRed = true; refrescar(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && yo) alDia(); });
   setInterval(function () { if (!document.hidden && yo) alDia(); }, 60000);
+  setInterval(function () { if (!document.hidden && yo && sinRed && !caducada && navigator.onLine !== false) alDia(); }, 10000);   // redes que dicen estar y no están
 
   E.medirBarra(); E.vigilarErrores(); E.servicio('/sw.js'); E.alPoderInstalar(function () { if (yo) refrescar(); });
   U.vigilarVersion(function () { return !C.ocupada(); });

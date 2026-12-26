@@ -1,6 +1,6 @@
 -- Fichaje · carpeta `fichaje` en autonomialab-db (26 dic 2026, primera versión).
 -- Fichajes, correcciones, personas y opciones de cada empresa, y el panel de plataforma.
--- Misma forma que Turnos y Rutas: tablas cerradas; la web solo llega por las funciones public.*_fichaje, que comprueban
+-- Misma forma que Turnos: tablas cerradas; la web solo llega por las funciones public.*_fichaje, que comprueban
 -- la cuenta (Supabase Auth), su empresa y su papel. Un fichaje no se cambia ni se borra NUNCA: lo impide la base.
 -- No toca nada de otros productos. En `comun` solo añade o cambia empresas de tipo «fichaje» y sus cuentas.
 -- Se puede pegar entero en Supabase → SQL Editor → Run. Si se pega dos veces, no rompe nada.
@@ -155,7 +155,7 @@ create or replace trigger historial_fichaje_entero before truncate on fichaje.hi
 -- ================================================================ ayudas (privado)
 create or replace function privado.texto_fichaje(p text, p_max integer) returns text
 language sql immutable set search_path = '' as
-$$ select nullif(btrim(left(btrim(regexp_replace(coalesce(p, ''), '[[:cntrl:]]+', ' ', 'g')), p_max)), '') $$;
+$$ select nullif(left(btrim(regexp_replace(coalesce(p, ''), '[[:cntrl:]]+', ' ', 'g')), p_max), '') $$;
 
 -- Quién soy en Fichaje (o error). Quien está de baja también: puede ver lo suyo, y nada más.
 create or replace function privado.yo_fichaje() returns fichaje.yo_fichaje
@@ -188,9 +188,12 @@ end $$;
 
 create or replace function privado.marca_fichaje(p_negocio integer) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('nombre', coalesce(nullif(btrim(a.marca->>'nombre'), ''), n.nombre),
-                            'color', coalesce(a.marca->>'color', '#0f3d5e'), 'logo', a.marca->>'logo')
-    from comun.negocios n left join fichaje.ajustes_fichaje a on a.negocio_id = n.id where n.id = p_negocio
+  select jsonb_build_object(
+    'nombre', coalesce(nullif(btrim(a.marca->>'nombre'), ''), n.nombre),
+    'color',  coalesce(a.marca->>'color', '#0f3d5e'),
+    'logo',   a.marca->>'logo')
+    from comun.negocios n left join fichaje.ajustes_fichaje a on a.negocio_id = n.id
+   where n.id = p_negocio
 $$;
 
 -- El color si se lee con texto blanco encima (contraste >= 4,5); si no, el de Fichaje.
@@ -210,14 +213,17 @@ end $$;
 -- El logo solo puede ser un archivo de la carpeta de esa empresa en «logos-fichaje» (bases v24).
 create or replace function privado.poner_marca_fichaje(p_negocio integer, p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare v_color text := lower(btrim(coalesce(p->>'color', ''))); v_logo text := nullif(btrim(coalesce(p->>'logo', '')), '');
+declare v_nombre text := privado.texto_fichaje(p->>'nombre', 40);
+        v_color  text := lower(btrim(coalesce(p->>'color', '')));
+        v_logo   text := nullif(btrim(coalesce(p->>'logo', '')), '');
 begin
   if v_color !~ '^#[0-9a-f]{6}$' then raise exception 'DATOS_NO_VALIDOS'; end if;
-  if v_logo is not null and v_logo !~ ('^https://dorunbacwnkwdatfscri[.]supabase[.]co/storage/v1/object/public/logos-fichaje/'
-                                       || p_negocio || '/[A-Za-z0-9_-]{8,80}[.](png|jpg|webp)$') then raise exception 'LOGO_NO_VALIDO'; end if;
+  -- Solo un archivo de la carpeta de esa empresa en el almacén «logos-fichaje» (bases v24): nada de fuera ni «data:».
+  if v_logo is not null and (length(v_logo) > 500 or v_logo !~ ('^https://dorunbacwnkwdatfscri[.]supabase[.]co/storage/v1/object/public/logos-fichaje/'
+      || p_negocio || '/[0-9a-f]{24}[.](png|jpg|webp)$')) then raise exception 'LOGO_NO_VALIDO'; end if;
   insert into fichaje.ajustes_fichaje (negocio_id) values (p_negocio) on conflict (negocio_id) do nothing;
-  update fichaje.ajustes_fichaje set updated_at = now(),
-         marca = jsonb_strip_nulls(jsonb_build_object('nombre', privado.texto_fichaje(p->>'nombre', 40), 'color', v_color, 'logo', v_logo))
+  update fichaje.ajustes_fichaje
+     set marca = jsonb_strip_nulls(jsonb_build_object('nombre', v_nombre, 'color', v_color, 'logo', v_logo)), updated_at = now()
    where negocio_id = p_negocio;
   return privado.marca_fichaje(p_negocio);
 end $$;
@@ -225,15 +231,15 @@ end $$;
 -- Cuenta con contraseña al azar: la persona entra con Google, o pone la suya desde el correo.
 create or replace function privado.crear_cuenta_fichaje(p_negocio integer, p_email text, p_nombre text) returns integer
 language plpgsql security definer set search_path = '' as $$
-declare v_email text := privado.limpiar_correo(p_email); v_id integer;
+declare v_email text := privado.limpiar_correo(p_email); v_nombre text := privado.texto_fichaje(p_nombre, 60); v_id integer;
 begin
+  if v_nombre is null then raise exception 'FALTAN_DATOS'; end if;   -- nunca se inventa el nombre con el correo (fallo F13)
   if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' or length(v_email) > 254 then raise exception 'EMAIL_NO_VALIDO'; end if;
-  if p_nombre is null then raise exception 'FALTAN_DATOS'; end if;   -- nunca se inventa el nombre con el correo (fallo F13)
   if exists (select 1 from comun.usuarios where lower(email) = v_email) then raise exception 'EMAIL_EN_USO'; end if;
   begin
     insert into comun.usuarios (negocio_id, email, name, password_hash, must_change_password)
-    values (p_negocio, v_email, p_nombre,
-            privado.crypt(encode(privado.gen_random_bytes(24), 'hex'), privado.gen_salt('bf', 10)), false) returning id into v_id;
+    values (p_negocio, v_email, v_nombre, privado.crypt(encode(privado.gen_random_bytes(24), 'hex'), privado.gen_salt('bf', 10)), false)
+    returning id into v_id;
   exception when raise_exception then
     if sqlerrm = 'CORREO_EN_USO' then raise exception 'EMAIL_EN_USO'; end if;
     raise;
@@ -241,22 +247,28 @@ begin
   return v_id;
 end $$;
 
-create or replace function privado.alta_empresa_fichaje(p_nombre text, p_slug text, p_email text, p_dueno text) returns integer
-language plpgsql security definer set search_path = '' as $$
-declare v_nombre text := privado.texto_fichaje(p_nombre, 60); v_slug text := lower(btrim(coalesce(p_slug, ''))); v_id integer; v_uid integer;
+create or replace function privado.alta_empresa_fichaje(p_nombre text, p_slug text, p_email text, p_dueno text)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare
+  v_nombre text := privado.texto_fichaje(p_nombre, 60);
+  v_slug   text := lower(btrim(coalesce(p_slug, '')));
+  v_id integer;
 begin
   if v_nombre is null then raise exception 'FALTAN_DATOS'; end if;
-  if v_slug !~ '^[a-z0-9][a-z0-9-]{1,39}$' or v_slug in ('autonomialab', 'plataforma', 'panel', 'admin', 'www', 'api', 'fichaje') then raise exception 'SLUG_NO_VALIDO'; end if;
+  if v_slug !~ '^[a-z0-9][a-z0-9-]{1,39}$' or v_slug in ('autonomialab', 'plataforma', 'panel', 'admin', 'www', 'api', 'fichaje') then
+    raise exception 'SLUG_NO_VALIDO';
+  end if;
   if exists (select 1 from comun.negocios where slug = v_slug) then raise exception 'SLUG_EN_USO'; end if;
   insert into comun.negocios (slug, nombre, tipo, correo_legal) values (v_slug, v_nombre, 'fichaje', privado.limpiar_correo(p_email)) returning id into v_id;
   insert into comun.productos_contratados (negocio_id, producto) values (v_id, 'fichaje');
   insert into fichaje.ajustes_fichaje (negocio_id) values (v_id);
-  v_uid := privado.crear_cuenta_fichaje(v_id, p_email, privado.texto_fichaje(p_dueno, 60));
-  insert into fichaje.personas_fichaje (usuario_id, negocio_id, rol, ficha) values (v_uid, v_id, 'dueno', false);
+  insert into fichaje.personas_fichaje (usuario_id, negocio_id, rol, ficha)
+  values (privado.crear_cuenta_fichaje(v_id, p_email, p_dueno), v_id, 'dueno', false);
   return v_id;
 end $$;
 
--- {"1":["09:00","17:00"]}: días del 1 al 7 y horas buenas. Si la salida es antes que la entrada, acaba al día siguiente.
+-- {"1":["09:00","17:00"]} o turno partido {"1":["09:00","14:00","17:00","20:00"]}: días del 1 al 7 y horas buenas.
+-- Si la salida es antes que la entrada, acaba al día siguiente (solo el último tramo).
 create or replace function privado.horario_fichaje(p jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
 declare k text; v jsonb;
@@ -265,7 +277,9 @@ begin
   if jsonb_typeof(p) <> 'object' then raise exception 'HORARIO_NO_VALIDO'; end if;
   for k, v in select * from jsonb_each(p) loop
     if k !~ '^[1-7]$' or jsonb_typeof(v) <> 'array' then raise exception 'HORARIO_NO_VALIDO'; end if;
-    if jsonb_array_length(v) <> 2 or coalesce(v->>0, '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' or coalesce(v->>1, '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' or v->>0 = v->>1 then
+    if jsonb_array_length(v) not in (2, 4) or exists (select 1 from jsonb_array_elements_text(v) x where coalesce(x, '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+       or (jsonb_array_length(v) = 2 and v->>0 = v->>1)
+       or (jsonb_array_length(v) = 4 and not (v->>0 < v->>1 and v->>1 < v->>2 and v->>2 <> v->>3 and (v->>3 > v->>2 or v->>3 < v->>0))) then
       raise exception 'HORARIO_NO_VALIDO';
     end if;
   end loop;
@@ -443,14 +457,16 @@ begin
   return privado.correccion_json_fichaje(c);
 end $$;
 
+-- Un fallo de la app (bases v22, punto 5): versión, pantalla y mensaje. Se tapan correos y números largos, y como mucho 50 por empresa y hora.
 create or replace function public.apuntar_error_fichaje(p_version text, p_pantalla text, p_mensaje text) returns void
 language plpgsql security definer set search_path = '' as $$
-declare y fichaje.yo_fichaje := privado.yo_fichaje(); v text;
+declare y fichaje.yo_fichaje := privado.yo_fichaje();
+        v_mensaje text := privado.texto_fichaje(regexp_replace(regexp_replace(coalesce(p_mensaje, ''), '\S+@\S+', '[correo]', 'g'), '\d[\d ]{5,}\d', '[número]', 'g'), 300);
 begin
-  if (select count(*) from fichaje.errores_fichaje where negocio_id = y.negocio_id and created_at > now() - interval '1 hour') >= 60 then return; end if;
-  v := regexp_replace(regexp_replace(coalesce(p_mensaje, ''), '[^[:space:]]+@[^[:space:]]+', '[correo]', 'g'), '[0-9][0-9 ]{5,}[0-9]', '[número]', 'g');
+  if v_mensaje is null then return; end if;
+  if (select count(*) from fichaje.errores_fichaje e where e.negocio_id = y.negocio_id and e.created_at > now() - interval '1 hour') >= 50 then return; end if;
   insert into fichaje.errores_fichaje (negocio_id, version, pantalla, mensaje)
-  values (y.negocio_id, coalesce(privado.texto_fichaje(p_version, 20), '?'), coalesce(privado.texto_fichaje(p_pantalla, 60), '?'), coalesce(privado.texto_fichaje(v, 300), '?'));
+  values (y.negocio_id, coalesce(privado.texto_fichaje(p_version, 20), '—'), coalesce(privado.texto_fichaje(p_pantalla, 40), '—'), v_mensaje);
 end $$;
 
 -- ================================================================ el panel (encargado y dueño)
@@ -571,54 +587,86 @@ begin
 end $$;
 
 -- La llama solo la Edge Function «subir-logo-fichaje»: en qué carpeta puede subir esta cuenta.
-create or replace function public.logo_permiso_fichaje(p_auth uuid, p_negocio integer) returns integer
+create or replace function public.archivo_permiso_fichaje(p_auth uuid, p_negocio integer) returns integer
 language plpgsql stable security definer set search_path = '' as $$
-declare v integer;
+declare v_neg integer; v_rol text; v_activo boolean;
 begin
-  if p_negocio is null then
-    select n.id into v from comun.usuarios u join fichaje.personas_fichaje p on p.usuario_id = u.id and p.activo and p.rol = 'dueno'
-      join comun.negocios n on n.id = p.negocio_id and n.id = u.negocio_id and n.activo and n.tipo = 'fichaje' where u.auth_id = p_auth and u.active;
-  else
-    select n.id into v from comun.negocios n where n.id = p_negocio and n.tipo = 'fichaje'
-       and exists (select 1 from comun.usuarios u join comun.negocios pl on pl.id = u.negocio_id where u.auth_id = p_auth and u.active and pl.activo and pl.tipo = 'plataforma');
+  if p_auth is null then raise exception 'SESION_CADUCADA'; end if;
+  if p_negocio is not null then
+    -- La cuenta de plataforma, para la empresa que diga.
+    if not exists (select 1 from comun.usuarios u join comun.negocios l on l.id = u.negocio_id
+                    where u.auth_id = p_auth and u.active and l.activo and l.tipo = 'plataforma') then raise exception 'SIN_PERMISO'; end if;
+    if not exists (select 1 from comun.negocios where id = p_negocio and tipo = 'fichaje') then raise exception 'NO_EXISTE'; end if;
+    return p_negocio;
   end if;
-  if v is null then raise exception 'SIN_PERMISO'; end if;
-  return v;
+  select p.negocio_id, p.rol, (p.activo and u.active) into v_neg, v_rol, v_activo
+    from comun.usuarios u
+    join fichaje.personas_fichaje p on p.usuario_id = u.id
+    join comun.negocios n on n.id = p.negocio_id
+   where u.auth_id = p_auth and n.activo and n.tipo = 'fichaje';
+  if not found then raise exception 'SESION_CADUCADA'; end if;
+  if not v_activo then raise exception 'CUENTA_DESACTIVADA'; end if;
+  if v_rol <> 'dueno' then raise exception 'SIN_PERMISO'; end if;
+  return v_neg;
 end $$;
 
 -- ================================================================ sin entrar y para la base común
 -- Sin cuenta: solo nombre, color y logo. Vacío si no existe, no es de Fichaje o está de baja.
 create or replace function public.marca_publica_fichaje(p_slug text) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_strip_nulls(privado.marca_fichaje(n.id))
-    from comun.negocios n join comun.productos_contratados c on c.negocio_id = n.id and c.producto = 'fichaje' and c.activo
-   where n.slug = lower(btrim(p_slug)) and n.tipo = 'fichaje' and n.activo limit 1
+  select jsonb_strip_nulls(jsonb_build_object(
+           'nombre', m->>'nombre',
+           'color',  m->>'color',
+           'logo',   case when m->>'logo' ~ '^https://' then m->>'logo' end))
+    from comun.negocios n
+    join comun.productos_contratados p on p.negocio_id = n.id and p.producto = 'fichaje' and p.activo
+    cross join lateral (select privado.marca_fichaje(n.id) as m) x
+   where n.slug = lower(btrim(p_slug)) and n.tipo = 'fichaje' and n.activo
+   limit 1
 $$;
 
 -- El archivo de app de cada empresa: al instalarla lleva su nombre, su color y su logo.
 create or replace function public.manifiesto_fichaje(p_slug text, p_panel text default null) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  with d as (
-    select 'https://fichaje.autonomialab.es/'::text as b, m,
-           'https://fichaje.autonomialab.es/' || case when p_panel = '1' then 'panel/' else '' end || case when m is null then '' else '?e=' || lower(btrim(p_slug)) end as inicio,
-           coalesce(m->>'nombre', 'Fichaje') || case when p_panel = '1' then ' · Panel' else '' end as nombre
-      from (select public.marca_publica_fichaje(p_slug) as m) x)
-  select jsonb_build_object('id', inicio, 'start_url', inicio, 'scope', b, 'name', nombre,
-    'short_name', case when p_panel = '1' then 'Panel' when length(nombre) > 12 then left(split_part(nombre, ' ', 1), 12) else nombre end,
-    'description', 'Ficha la entrada y la salida desde el móvil.', 'lang', 'es', 'display', 'standalone',
-    'background_color', '#f6f7f9', 'theme_color', privado.color_legible_fichaje(m->>'color'),
-    'icons', case when m->>'logo' is not null then jsonb_build_array(jsonb_build_object('src', m->>'logo', 'sizes', '512x512', 'purpose', 'any'))
-      else jsonb_build_array(jsonb_build_object('src', b || 'icons/icono-192.png', 'sizes', '192x192', 'type', 'image/png', 'purpose', 'any'),
-        jsonb_build_object('src', b || 'icons/icono-512.png', 'sizes', '512x512', 'type', 'image/png', 'purpose', 'any'),
-        jsonb_build_object('src', b || 'icons/icono-maskable-512.png', 'sizes', '512x512', 'type', 'image/png', 'purpose', 'maskable')) end)
-  from d
+  with base as (select 'https://fichaje.autonomialab.es/'::text as b, p_panel is not distinct from '1' as panel),
+  emp as (select lower(btrim(p_slug)) as slug, public.marca_publica_fichaje(p_slug) as m),
+  datos as (
+    select coalesce(e.m->>'nombre', 'Fichaje') as nombre, privado.color_legible_fichaje(e.m->>'color') as color, e.m->>'logo' as logo, b.b, b.panel,
+           b.b || case when b.panel then 'panel/' else '' end || case when e.m is not null then '?e=' || e.slug else '' end as inicio
+      from base b left join emp e on true)
+  select jsonb_build_object(
+    'id', d.inicio,
+    'name', d.nombre || case when d.panel then ' · Panel' else '' end,
+    'short_name', case when d.panel then 'Panel' when length(d.nombre) > 12 then left(coalesce(nullif(split_part(d.nombre, ' ', 1), ''), d.nombre), 12) else d.nombre end,
+    'description', case when d.panel then 'Quién trabaja ahora, correcciones e informes.' else 'Ficha la entrada y la salida desde el móvil.' end,
+    'lang', 'es',
+    'start_url', d.inicio,
+    'scope', d.b,
+    'display', 'standalone',
+    'orientation', 'portrait',
+    'background_color', '#F6F7F9',
+    'theme_color', d.color,
+    'icons', case when d.logo is not null
+      then jsonb_build_array(jsonb_build_object('src', d.logo, 'sizes', '512x512', 'purpose', 'any'))
+      else jsonb_build_array(
+        jsonb_build_object('src', d.b || 'icons/icono-192.png', 'sizes', '192x192', 'type', 'image/png', 'purpose', 'any'),
+        jsonb_build_object('src', d.b || 'icons/icono-512.png', 'sizes', '512x512', 'type', 'image/png', 'purpose', 'any'),
+        jsonb_build_object('src', d.b || 'icons/icono-maskable-512.png', 'sizes', '512x512', 'type', 'image/png', 'purpose', 'maskable'))
+      end)
+  from datos d
 $$;
 
 create or replace function public.marca_correo_fichaje(p_negocio integer) returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_strip_nulls(jsonb_build_object('nombre', m->>'nombre', 'logo', m->>'logo', 'fondo', privado.color_legible_fichaje(m->>'color'), 'tarjeta', '#FFFFFF', 'texto', '#101828',
-    'acento', privado.color_legible_fichaje(m->>'color'), 'responder_a', nullif(btrim(n.correo_legal), ''), 'entrar', 'https://fichaje.autonomialab.es/?e=' || n.slug))
-  from comun.negocios n cross join lateral (select privado.marca_fichaje(n.id) as m) x where n.id = p_negocio and n.tipo = 'fichaje'
+  select jsonb_strip_nulls(jsonb_build_object(
+    'nombre', m->>'nombre',
+    'logo', case when m->>'logo' ~ '^https://' then m->>'logo' end,
+    'fondo', privado.color_legible_fichaje(m->>'color'), 'tarjeta', '#FFFFFF', 'texto', '#101828',
+    'acento', privado.color_legible_fichaje(m->>'color'),
+    'responder_a', nullif(btrim(n.correo_legal), ''),
+    'entrar', case when n.slug ~ '^[a-z0-9][a-z0-9-]{1,39}$' then 'https://fichaje.autonomialab.es/panel/?e=' || n.slug end))
+  from comun.negocios n cross join lateral (select privado.marca_fichaje(n.id) as m) x
+  where n.id = p_negocio and n.tipo = 'fichaje'
 $$;
 
 create or replace function public.es_dueno_fichaje(p_usuario integer) returns boolean
@@ -711,18 +759,43 @@ do $$ begin
   end if;
 end $$;
 
--- ================================================================ permisos: todo cerrado y se abre solo lo justo
+-- ================================================================ permisos de ejecución
 do $$
-declare f record;
+declare f text;
 begin
-  for f in select p.oid::regprocedure as firma, n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname in ('public', 'privado') and p.proname like '%\_fichaje' loop
-    execute format('revoke all on function %s from public, anon, authenticated', f.firma);
-    if f.nspname = 'public' then
-      if f.proname in ('marca_correo_fichaje', 'es_dueno_fichaje', 'logo_permiso_fichaje') then execute format('grant execute on function %s to service_role', f.firma);
-      else execute format('grant execute on function %s to authenticated', f.firma); end if;
-      if f.proname in ('marca_publica_fichaje', 'manifiesto_fichaje') then execute format('grant execute on function %s to anon', f.firma); end if;
-    end if;
+  foreach f in array array[
+    'privado.no_tocar_fichaje()', 'privado.solo_resolver_fichaje()', 'privado.texto_fichaje(text, integer)', 'privado.yo_fichaje()',
+    'privado.exigir_fichaje(text[])', 'privado.exigir_plataforma_fichaje()', 'privado.marca_fichaje(integer)', 'privado.color_legible_fichaje(text)',
+    'privado.poner_marca_fichaje(integer, jsonb)', 'privado.crear_cuenta_fichaje(integer, text, text)',
+    'privado.alta_empresa_fichaje(text, text, text, text)', 'privado.horario_fichaje(jsonb)', 'privado.conexion_fichaje()',
+    'privado.apuntar_fichaje(integer, text, integer, jsonb)', 'privado.fichaje_json_fichaje(fichaje.fichajes_fichaje)',
+    'privado.correccion_json_fichaje(fichaje.correcciones_fichaje)', 'privado.registro_fichaje(integer, integer, date, date)',
+    'privado.persona_json_fichaje(fichaje.personas_fichaje)', 'public.yo_fichaje()', 'public.fichar_fichaje(jsonb)',
+    'public.mis_fichajes_fichaje(date, date)', 'public.pedir_correccion_fichaje(jsonb)', 'public.apuntar_error_fichaje(text, text, text)',
+    'public.panel_fichaje()', 'public.resolver_correccion_fichaje(uuid, boolean, text)', 'public.informe_fichaje(date, date, integer)',
+    'public.guardar_persona_fichaje(jsonb)', 'public.guardar_marca_fichaje(jsonb)', 'public.guardar_conexion_fichaje(text, text)',
+    'public.archivo_permiso_fichaje(uuid, integer)', 'public.marca_publica_fichaje(text)', 'public.manifiesto_fichaje(text, text)',
+    'public.marca_correo_fichaje(integer)', 'public.es_dueno_fichaje(integer)', 'privado.ficha_empresa_fichaje(integer)',
+    'public.plataforma_yo_fichaje()', 'public.plataforma_empresas_fichaje()', 'public.plataforma_alta_empresa_fichaje(jsonb)',
+    'public.plataforma_guardar_empresa_fichaje(integer, jsonb)', 'public.plataforma_estado_empresa_fichaje(integer, boolean)'] loop
+    execute format('revoke all on function %s from public, anon, authenticated', f);
+  end loop;
+  foreach f in array array[
+    'public.yo_fichaje()', 'public.fichar_fichaje(jsonb)', 'public.mis_fichajes_fichaje(date, date)', 'public.pedir_correccion_fichaje(jsonb)',
+    'public.apuntar_error_fichaje(text, text, text)', 'public.panel_fichaje()', 'public.resolver_correccion_fichaje(uuid, boolean, text)',
+    'public.informe_fichaje(date, date, integer)', 'public.guardar_persona_fichaje(jsonb)', 'public.guardar_marca_fichaje(jsonb)',
+    'public.guardar_conexion_fichaje(text, text)', 'public.marca_publica_fichaje(text)', 'public.manifiesto_fichaje(text, text)',
+    'public.plataforma_yo_fichaje()', 'public.plataforma_empresas_fichaje()', 'public.plataforma_alta_empresa_fichaje(jsonb)',
+    'public.plataforma_guardar_empresa_fichaje(integer, jsonb)', 'public.plataforma_estado_empresa_fichaje(integer, boolean)'] loop
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+  foreach f in array array[
+    'public.marca_publica_fichaje(text)', 'public.manifiesto_fichaje(text, text)'] loop
+    execute format('grant execute on function %s to anon', f);
+  end loop;
+  foreach f in array array[
+    'public.archivo_permiso_fichaje(uuid, integer)', 'public.marca_correo_fichaje(integer)', 'public.es_dueno_fichaje(integer)'] loop
+    execute format('grant execute on function %s to service_role', f);
   end loop;
 end $$;
 

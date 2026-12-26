@@ -49,7 +49,3 @@ create function privado.es_plataforma() returns boolean language sql stable secu
 revoke all on schema comun, privado, auth from public;
 grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
-
--- El almacén de archivos de Supabase, lo justo para probar que se crea el de los logos.
-create schema storage;
-create table storage.buckets (id text primary key, name text not null, public boolean, file_size_limit bigint, allowed_mime_types text[]);

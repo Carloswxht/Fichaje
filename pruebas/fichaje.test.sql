@@ -35,7 +35,7 @@ select prueba.falla('sin cuenta no se mira quién es dueño', 'select public.es_
 select prueba.falla('nadie llama a las ayudas por dentro', 'select privado.registro_fichaje(1,null,current_date,current_date)', 'permission denied for schema privado');
 reset role; set role authenticated;
 select prueba.falla('con cuenta tampoco se leen tablas', 'select * from fichaje.personas_fichaje', 'permission denied for schema fichaje');
-select prueba.falla('con cuenta no se llama al permiso del logo', 'select public.logo_permiso_fichaje(null, 1)', 'permission denied for function logo_permiso_fichaje');
+select prueba.falla('con cuenta no se llama al permiso del logo', 'select public.archivo_permiso_fichaje(null, 1)', 'permission denied for function archivo_permiso_fichaje');
 select prueba.soy('');
 select prueba.falla('sesión caducada', 'select public.panel_fichaje()', 'SESION_CADUCADA');
 select prueba.es('sin sesión, yo es vacío', public.yo_fichaje()::text, null);
@@ -65,6 +65,8 @@ select prueba.pon('luis', public.guardar_persona_fichaje('{"nombre":"Luis Prueba
 select prueba.falla('alta sin nombre', $$select public.guardar_persona_fichaje('{"email":"z@prueba.test"}')$$, 'FALTAN_DATOS');
 select prueba.falla('horario mal', $$select public.guardar_persona_fichaje('{"nombre":"Z","email":"z@prueba.test","horario":{"8":["09:00","17:00"]}}')$$, 'HORARIO_NO_VALIDO');
 select prueba.falla('horario a medias', $$select public.guardar_persona_fichaje('{"nombre":"Z","email":"z@prueba.test","horario":{"1":["09:00"]}}')$$, 'HORARIO_NO_VALIDO');
+select prueba.es('turno partido', privado_ok, 'true') from (select (public.guardar_persona_fichaje(jsonb_build_object('id',prueba.g('luis'),'horario','{"2":["09:00","14:00","17:00","20:00"]}'::jsonb))->'horario' ? '2')::text privado_ok) x;
+select prueba.falla('turno partido montado', $$select public.guardar_persona_fichaje('{"nombre":"Z","email":"z@prueba.test","horario":{"1":["09:00","14:00","13:00","20:00"]}}')$$, 'HORARIO_NO_VALIDO');
 select prueba.falla('no se crean dueños desde el panel', $$select public.guardar_persona_fichaje('{"nombre":"Z","email":"z@prueba.test","rol":"dueno"}')$$, 'DATOS_NO_VALIDOS');
 select prueba.soy('eva@prueba.test');
 select prueba.pon('mia', public.guardar_persona_fichaje('{"nombre":"Mía Prueba","email":"mia@prueba.test"}')->>'id');
@@ -188,8 +190,8 @@ select prueba.falla('ni pide correcciones por ella', $$select public.pedir_corre
 -- ---------------------------------------------------------------- marca, logo, dueño, baja de empresa
 select prueba.soy('ana@prueba.test');
 select prueba.falla('logo de fuera', $$select public.guardar_marca_fichaje('{"color":"#1e7b4f","logo":"https://otra.web/x.png"}')$$, 'LOGO_NO_VALIDO');
-select prueba.falla('logo de la carpeta de otra empresa', format('select public.guardar_marca_fichaje(%L)', '{"color":"#1e7b4f","logo":"https://dorunbacwnkwdatfscri.supabase.co/storage/v1/object/public/logos-fichaje/' || prueba.g('B') || '/abcdef123456.png"}'), 'LOGO_NO_VALIDO');
-select prueba.es('logo propio', (public.guardar_marca_fichaje(jsonb_build_object('nombre','Ejemplo','color','#1e7b4f','logo','https://dorunbacwnkwdatfscri.supabase.co/storage/v1/object/public/logos-fichaje/' || prueba.g('A') || '/abcdef123456.png')) ? 'logo')::text, 'true');
+select prueba.falla('logo de la carpeta de otra empresa', format('select public.guardar_marca_fichaje(%L)', '{"color":"#1e7b4f","logo":"https://dorunbacwnkwdatfscri.supabase.co/storage/v1/object/public/logos-fichaje/' || prueba.g('B') || '/abcdef123456abcdef123456.png"}'), 'LOGO_NO_VALIDO');
+select prueba.es('logo propio', (public.guardar_marca_fichaje(jsonb_build_object('nombre','Ejemplo','color','#1e7b4f','logo','https://dorunbacwnkwdatfscri.supabase.co/storage/v1/object/public/logos-fichaje/' || prueba.g('A') || '/abcdef123456abcdef123456.png')) ? 'logo')::text, 'true');
 reset role; set role anon;
 select prueba.es('la imagen pública solo da nombre, color y logo', (select string_agg(k, ',' order by k) from jsonb_object_keys(public.marca_publica_fichaje('ejemplo-a')) k), 'color,logo,nombre');
 select prueba.es('un slug que no existe: vacío', public.marca_publica_fichaje('no-existe')::text, null);
@@ -200,8 +202,8 @@ reset role; set role service_role;
 select prueba.es('correos con su imagen', public.marca_correo_fichaje(prueba.g('A')::int)->>'nombre', 'Ejemplo');
 reset role;
 select prueba.es('es_dueno: Ana sí, Eva no', public.es_dueno_fichaje((select id from comun.usuarios where email='ana@prueba.test'))::text || public.es_dueno_fichaje(prueba.g('eva')::int)::text, 'truefalse');
-select prueba.es('permiso del logo: la dueña, lo suyo', public.logo_permiso_fichaje((select auth_id from comun.usuarios where email='ana@prueba.test'), null)::text, prueba.g('A'));
-select prueba.falla('permiso del logo: la encargada no', $$select public.logo_permiso_fichaje((select auth_id from comun.usuarios where email='eva@prueba.test'), null)$$, 'SIN_PERMISO');
+select prueba.es('permiso del logo: la dueña, lo suyo', public.archivo_permiso_fichaje((select auth_id from comun.usuarios where email='ana@prueba.test'), null)::text, prueba.g('A'));
+select prueba.falla('permiso del logo: la encargada no', $$select public.archivo_permiso_fichaje((select auth_id from comun.usuarios where email='eva@prueba.test'), null)$$, 'SIN_PERMISO');
 set role authenticated;
 select public.apuntar_error_fichaje('0.1','inicio','falla luis@prueba.test 600 000 001');
 select prueba.es('los errores no llevan datos personales', prueba.mira('select mensaje from fichaje.errores_fichaje'), 'falla [correo] [número]');
@@ -210,4 +212,5 @@ select prueba.es('baja de empresa', public.plataforma_estado_empresa_fichaje(pru
 select prueba.soy('berta@prueba.test'); select prueba.es('empresa de baja: no entra', public.yo_fichaje()->>'otra_cuenta', 'true');
 reset role;
 select prueba.es('nada de otros productos cambió', (select count(*)::text from comun.negocios where tipo not in ('fichaje')) || (select nombre from comun.negocios where slug='bar-x'), '2Bar X');
+select prueba.es('ninguna función abierta sin querer', (select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p where p.proname like '%\_fichaje' and has_function_privilege('anon', p.oid, 'execute')), 'manifiesto_fichaje,marca_publica_fichaje');
 select prueba.es('todas las funciones con ruta fija', (select count(*)::text from pg_proc where proname like '%\_fichaje' and proconfig is null), '0');

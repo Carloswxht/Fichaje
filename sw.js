@@ -1,5 +1,5 @@
 /* Fichaje · la app, el panel y la plataforma abren sin conexión (bases v28). Un solo archivo para las tres páginas. */
-var VERSION = '0.1.1';
+var VERSION = '0.1.2';
 var CAJA = 'fichaje-v' + VERSION, LOGOS = 'fichaje-logos';
 var PAGINAS = ['/', '/panel/', '/plataforma/'];
 var ARCHIVOS = ['css/fichaje.css', 'css/plataforma.css', 'js/conexion.js', 'js/marca.js', 'js/ui.js', 'js/jornada.js', 'js/cola.js', 'js/entrar.js', 'js/registro.js', 'js/pdf.js', 'js/excel.js', 'js/informe.js', 'js/app.js', 'js/panel.js', 'js/plataforma.js'].map(function (a) { return '/' + a + '?v=' + VERSION; })

@@ -1,0 +1,37 @@
+name: Pruebas
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: x }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env: { PGHOST: localhost, PGUSER: postgres, PGPASSWORD: x, NODE_PATH: /tmp/piezas/node_modules }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: La versión es la misma en todas partes
+        run: node herramientas/version.js
+      - name: Ningún cambio de la base borra nada
+        run: sh pruebas/sin-borrados.sh
+      - name: Las horas
+        run: node pruebas/jornada.test.js
+      - name: La base, con dos empresas
+        run: sh pruebas/base.sh
+      - name: La app, el panel y la plataforma en un móvil de 390 px
+        run: |
+          mkdir -p /tmp/piezas && cd /tmp/piezas && npm init -y >/dev/null && npm i pg@8 playwright@1.63.0 && npx playwright install --with-deps chromium
+          cd "$GITHUB_WORKSPACE" && sh pruebas/app.sh

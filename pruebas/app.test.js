@@ -44,7 +44,7 @@ if (!PARTES.includes(PARTE)) { console.error('Partes: ' + PARTES.join(', ')); pr
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cab });
     const json = (status, o) => route.fulfill({ status, headers: cab, contentType: 'application/json', body: JSON.stringify(o) });
     const sesion = (id, email) => ({ access_token: jwt(id, email, tokenCorto ? 2 : 3600), token_type: 'bearer', expires_in: tokenCorto ? 2 : 3600, expires_at: Math.floor(Date.now() / 1000) + (tokenCorto ? 2 : 3600), refresh_token: 'r.' + id + '.' + email, user: { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } });
-    if (u.pathname === '/auth/v1/settings') return json(200, { external: { google: G.encendido } });
+    if (u.pathname === '/auth/v1/settings') { if (G.tarda) await espera(G.tarda); return json(200, { external: { google: G.encendido } }); }
     if (u.pathname === '/auth/v1/authorize') {   // la página de elegir cuenta de Google, y la vuelta
       G.pedido = Object.fromEntries(u.searchParams); const vuelta = u.searchParams.get('redirect_to'), id = G.correo && (await uid(G.correo)) || '00000000-0000-4000-8000-0000000000ff';
       const s = sesion(id, G.correo || 'nadie@prueba.test');
@@ -126,6 +126,13 @@ const plat = 'plataforma@prueba.test'; await q(`insert into comun.negocios (slug
   await g.waitForSelector('#entrar-google'); await g.click('#entrar-google'); await g.click('#no'); await g.waitForSelector('text=No se ha podido entrar con Google'); es('decir que no en Google: aviso', true);
   G.encendido = false; await g.goto(WEB + '/?e=prueba-uno'); await g.waitForSelector('#entrar-correo'); await espera(300);
   es('con Google apagado, el formulario de siempre', await g.isVisible('#entrar-correo') && !(await g.isVisible('#entrar-google'))); G.encendido = true;
+  // La respuesta de «¿está Google encendido?» tarda: no puede salir primero una cosa y luego otra (Carlos, 27 dic).
+  G.tarda = 1500; const lento = await movil(); await lento.goto(WEB + '/?e=prueba-uno'); await lento.waitForSelector('.entrar h1');
+  es('con red lenta, Google sale desde el principio, sin formulario antes', await lento.isVisible('#entrar-google') && !(await lento.isVisible('#entrar-correo'))); await espera(1900);
+  es('y ahí se queda', await lento.isVisible('#entrar-google') && !(await lento.isVisible('#entrar-correo')));
+  G.encendido = false; await lento.reload(); await lento.click('#entrar-google'); await lento.waitForSelector('#entrar-correo:visible'); es('tocar Google estando apagado: formulario y aviso, sin salir de la app', /otro método/.test(await lento.dice()) && lento.url().startsWith(WEB));
+  await lento.reload(); await lento.waitForSelector('.entrar h1'); es('apagado: la próxima vez sale ya el formulario', await lento.isVisible('#entrar-correo') && !(await lento.isVisible('#entrar-google')));
+  G.tarda = 0; G.encendido = true; await lento.context().close();
   G.recupera = 'lucia@prueba.test'; await g.goto(WEB + '/?e=prueba-uno&token_hash=bueno&type=recovery'); await g.waitForSelector('#clave-nueva'); await g.fill('#clave-nueva', 'corta'); await g.click('.btn'); es('contraseña corta: no', /8 caracteres/.test(await g.locator('.error:visible').innerText()));
   await g.fill('#clave-nueva', 'una-larga-1'); await g.click('.btn'); await g.waitForSelector('#fichar'); es('enlace del correo: pone la contraseña y entra', g.url() === WEB + '/?e=prueba-uno', g.url());
   await g.context().close();

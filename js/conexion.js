@@ -77,11 +77,17 @@
   var ENTRAR_GOOGLE = true, googleListo = null;
   function hayGoogle() {
     if (!ENTRAR_GOOGLE || navigator.onLine === false) return Promise.resolve(false);
-    if (!googleListo) googleListo = fetch(URL_BASE + '/auth/v1/settings', { headers: { apikey: CLAVE_PUBLICABLE } })
-      .then(function (r) { return r.ok ? r.json() : {}; })
-      .then(function (j) { return !!(j && j.external && j.external.google); }, function () { googleListo = null; return false; });
+    if (!googleListo) {
+      var corte = new AbortController(), t = setTimeout(function () { corte.abort(); }, 6000);
+      googleListo = fetch(URL_BASE + '/auth/v1/settings', { headers: { apikey: CLAVE_PUBLICABLE }, signal: corte.signal })
+        .then(function (r) { if (!r.ok) throw new Error('google'); return r.json(); })
+        .then(function (j) { var si = !!(j && j.external && j.external.google); try { localStorage.setItem('fichaje-google', si ? 'si' : 'no'); } catch (e) { /* nada */ } return si; })
+        .catch(function () { googleListo = null; return false; }).finally(function () { clearTimeout(t); });
+    }
     return googleListo;
   }
+  // Lo que se enseña mientras llega la respuesta: lo de la última vez; la primera, que sí. Así no parpadea la pantalla de entrar.
+  function pareceGoogle() { var g = null; try { g = localStorage.getItem('fichaje-google'); } catch (e) { /* nada */ } return ENTRAR_GOOGLE && navigator.onLine !== false && g !== 'no'; }
 
   // Sube el logo ya preparado y devuelve su dirección. negocio: solo desde la plataforma.
   async function subirLogo(blob, negocio) {
@@ -107,6 +113,6 @@
     try { localStorage.removeItem(SESION); } catch (e) { /* nada */ }
   }
 
-  raiz.FichajeBase = { url: URL_BASE, clave: CLAVE_PUBLICABLE, cliente: cliente, llamar: llamar, mensaje: mensaje, limpiarCorreo: limpiarCorreo, hayGoogle: hayGoogle,
+  raiz.FichajeBase = { url: URL_BASE, clave: CLAVE_PUBLICABLE, cliente: cliente, llamar: llamar, mensaje: mensaje, limpiarCorreo: limpiarCorreo, hayGoogle: hayGoogle, pareceGoogle: pareceGoogle,
     sinRed: sinRed, subirLogo: subirLogo, correoClave: correoClave, haySesion: haySesion, cerrarSesion: cerrarSesion };
 })(this);

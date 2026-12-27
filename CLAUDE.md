@@ -51,9 +51,8 @@ Las bases comunes están en `PLATAFORMA.md` (copia tal cual de la maestra de `Ca
 - **v22 calidad**, **v24 «Tu logo»**, **v27 atrás**, **v28 sin internet** y **v29 Google**: hechos y con pruebas **en local** (`pruebas/`). Falta probarlos en un móvil de verdad y con Google y Supabase de verdad.
 
 ## Estado
-- v0.1.0 construida en la rama `claude/fichaje-v0.1`.
+- v0.1.0 publicada el 27 dic 2026 en `https://fichaje.autonomialab.es`. v0.1.1: la pantalla de entrar ya no parpadea (salía el formulario medio segundo antes que Google).
 - **Base aplicada en Supabase el 27 dic 2026** con el «sí» de Carlos (`execute_sql`, en cuatro tramos): 40 funciones, 6 tablas, reglas, índices, seguros y permisos con la misma huella md5 que la copia probada. Edge Function `subir-logo-fichaje` desplegada (v1, `verify_jwt` = false): rechaza lo que no es imagen y a quien no ha entrado; falta probar una subida de verdad. Aún no hay ninguna empresa dada de alta.
-- **La web no está publicada.**
 
 ## Pendiente
 1. «Fusiona» de Carlos → publicar en `main`.

@@ -90,15 +90,20 @@
       var conClave = h('div', { id: 'con-clave' }, f, olvido), google = h('div', { id: 'con-google', hidden: true });
       var err = h('p', { clase: 'error', role: 'alert', hidden: !motivo, texto: motivo || '' });
       marco(m, m.nombre || 'Fichaje', [err, google, conClave, o.volver ? h('button', { type: 'button', clase: 'enlace', texto: 'Seguir sin entrar', onclick: o.volver }) : null]);
+      var g = h('span', { clase: 'g' }); g.innerHTML = G_LOGO;
+      function soloFormulario() { google.hidden = true; conClave.hidden = false; }
+      var b = h('button', { type: 'button', clase: 'btn-google', id: 'entrar-google', onclick: function () {
+        b.disabled = true; err.hidden = true;
+        B.hayGoogle().then(function (si) { if (!si) { soloFormulario(); throw U.claro('Ahora no se puede entrar con Google. Usa este otro método.'); } return irAGoogle(); })
+          .catch(function (e) { b.disabled = false; err.textContent = e.claro || B.mensaje(e); err.hidden = false; });
+      } }, g, h('span', { texto: 'Acceder con Google' }));
+      var otro = h('button', { type: 'button', clase: 'enlace', id: 'entrar-otro', texto: 'Otro método de ingreso', onclick: function () { otro.hidden = true; conClave.hidden = false; correo.focus(); } });
+      google.append(b, otro);
+      function conGoogle() { google.hidden = false; conClave.hidden = true; }
+      if (B.pareceGoogle()) conGoogle();
       return B.hayGoogle().then(function (si) {
-        if (!si || !google.isConnected || correo.value || clave.value) return;
-        var g = h('span', { clase: 'g' }); g.innerHTML = G_LOGO;
-        var b = h('button', { type: 'button', clase: 'btn-google', id: 'entrar-google', onclick: function () {
-          b.disabled = true; err.hidden = true;
-          irAGoogle().catch(function (e) { b.disabled = false; err.textContent = B.mensaje(e); err.hidden = false; });
-        } }, g, h('span', { texto: 'Acceder con Google' }));
-        var otro = h('button', { type: 'button', clase: 'enlace', id: 'entrar-otro', texto: 'Otro método de ingreso', onclick: function () { otro.hidden = true; conClave.hidden = false; correo.focus(); } });
-        google.append(b, otro); google.hidden = false; conClave.hidden = true;
+        if (!google.isConnected) return;
+        if (!si) soloFormulario(); else if (google.hidden && !correo.value && !clave.value) conGoogle();
       });
     });
   }

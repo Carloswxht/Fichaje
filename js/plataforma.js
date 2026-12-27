@@ -16,8 +16,9 @@
   }
   function enlaces(e) { return [['App del equipo', location.origin + '/?e=' + e.slug], ['Panel del dueño', location.origin + '/panel/?e=' + e.slug]]; }
   function cab() {
-    var f = h('header', { clase: 'cab-lab' }, h('span', { clase: 'corchetes', 'aria-label': 'autonomIA Lab', texto: '[autonomIA Lab]' }), h('span', { clase: 'mono', texto: 'Fichaje · v' + document.documentElement.dataset.version }));
-    return f;
+    return h('header', { clase: 'cab-lab' }, h('img', { src: '/icons/icono-192.png', alt: '', width: 44, height: 44 }),
+      h('span', { clase: 'cab-app' }, h('b', { texto: 'Fichaje' }), h('small', { texto: 'Tu plataforma' })),
+      h('span', { clase: 'cab-marca' }, h('span', { clase: 'corchetes', 'aria-label': 'autonomIA Lab', texto: '[autonomIA Lab]' }), h('span', { clase: 'mono', texto: 'v' + document.documentElement.dataset.version })));
   }
   function banda() {
     if (caducada) return h('div', { clase: 'banda', role: 'status' }, h('span', {}, h('b', { texto: 'Tu sesión ha caducado. ' }), h('button', { type: 'button', clase: 'enlace', texto: 'Entrar', onclick: function () { yo = null; U.aRaiz(); entrar(); } })));
@@ -25,7 +26,7 @@
   }
   function pLista() {
     var l = lista || [], act = l.filter(function (e) { return e.activo; }), dato = function (x, n) { return h('div', { clase: 'dato' }, h('span', { texto: x }), h('b', { clase: 'num', texto: String(n) })); };
-    vista.append(h('main', { clase: 'cuerpo' }, h('h1', { texto: 'Empresas' }), h('div', { clase: 'datos' }, dato('De alta', act.length), dato('Personas que fichan', act.reduce(function (s, e) { return s + e.personas; }, 0)), dato('Fallos (7 días)', l.reduce(function (s, e) { return s + e.errores_semana; }, 0))),
+    vista.append(h('main', { clase: 'cuerpo' }, h('h1', { texto: 'Empresas que usan Fichaje' }), h('p', { clase: 'nota', texto: 'Aquí das de alta a las empresas cuyo personal ficha la entrada y la salida. Tus otras apps tienen su propia plataforma.' }), h('div', { clase: 'datos' }, dato('De alta', act.length), dato('Personas que fichan', act.reduce(function (s, e) { return s + e.personas; }, 0)), dato('Fallos (7 días)', l.reduce(function (s, e) { return s + e.errores_semana; }, 0))),
       h('button', { type: 'button', clase: 'btn', id: 'alta', onclick: function () { U.ir('alta'); } }, U.ic('mas', 18), 'Dar de alta una empresa'),
       lista ? l.length ? h('section', { clase: 'tarjeta lista' }, l.map(function (e) { return h('button', { type: 'button', clase: 'fila', 'data-slug': e.slug, onclick: function () { U.ir('empresa', { id: e.id }); } }, M.avatar(e.marca), h('span', { clase: 'fila-izq' }, h('b', { texto: e.nombre }), h('small', { texto: e.slug + ' · ' + (e.personas === 1 ? '1 persona' : e.personas + ' personas') })), R.pildora(e.activo ? 'verde' : 'rojo', e.activo ? 'De alta' : 'De baja')); })) : h('p', { clase: 'vacio', texto: 'Aún no hay ninguna empresa.' }) : h('p', { clase: 'vacio', texto: sinRed ? 'Aún no hay nada guardado aquí.' : 'Cargando…' }),
       h('button', { type: 'button', clase: 'enlace', id: 'salir', texto: 'Cerrar sesión', onclick: async function () { if (await U.preguntar({ titulo: '¿Cerrar la sesión?', si: 'Cerrar sesión' })) fuera(null); } })));
@@ -40,7 +41,7 @@
         poner(e); f.descartar(); U.cerrar('Empresa dada de alta.'); setTimeout(function () { U.ir('empresa', { id: e.id }); }, 60);
       } });
     tocado = !!slug.value; slug.addEventListener('input', function () { tocado = true; }); nombre.addEventListener('input', function () { if (!tocado) slug.value = aSlug(nombre.value); });
-    vista.append(R.cabecera('Nueva empresa'), h('main', { clase: 'cuerpo' }, f));
+    vista.append(R.cabecera('Nueva empresa', 'En Fichaje'), h('main', { clase: 'cuerpo' }, f));
   }
   function pEmpresa(o) {
     var e = una(o.id); if (!e) { vista.append(R.cabecera('Empresa'), h('main', { clase: 'cuerpo' }, h('p', { clase: 'vacio', texto: 'No encontrada.' }))); return; }

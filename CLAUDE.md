@@ -51,7 +51,7 @@ Las bases comunes están en `PLATAFORMA.md` (copia tal cual de la maestra de `Ca
 - **v22 calidad**, **v24 «Tu logo»**, **v27 atrás**, **v28 sin internet** y **v29 Google**: hechos y con pruebas **en local** (`pruebas/`). Falta probarlos en un móvil de verdad y con Google y Supabase de verdad.
 
 ## Estado
-- v0.1.0 publicada el 27 dic 2026 en `https://fichaje.autonomialab.es`. v0.1.1: la pantalla de entrar ya no parpadea (salía el formulario medio segundo antes que Google).
+- v0.1.0 publicada el 27 dic 2026 en `https://fichaje.autonomialab.es`. v0.1.1: la pantalla de entrar ya no parpadea (salía el formulario medio segundo antes que Google). v0.1.2: la plataforma dice «Fichaje» en grande arriba (Carlos no sabía de qué app era).
 - **Base aplicada en Supabase el 27 dic 2026** con el «sí» de Carlos (`execute_sql`, en cuatro tramos): 40 funciones, 6 tablas, reglas, índices, seguros y permisos con la misma huella md5 que la copia probada. Edge Function `subir-logo-fichaje` desplegada (v1, `verify_jwt` = false): rechaza lo que no es imagen y a quien no ha entrado; falta probar una subida de verdad. Aún no hay ninguna empresa dada de alta.
 
 ## Pendiente
@@ -66,4 +66,4 @@ Las bases comunes están en `PLATAFORMA.md` (copia tal cual de la maestra de `Ca
 - **Ficha para la web:** «Fichaje: tu equipo ficha la entrada y la salida desde el móvil, también sin internet. Tú ves quién está trabajando, revisas las correcciones y sacas el registro de jornada en PDF y en hoja de cálculo.» Sustituye al «Control de horario (por hacer)» de `docs/servicios.md`. Sin precio y sin decir que cumple la ley.
 
 ## Fallos para las bases
-- Ninguno en uso real todavía.
+- **Plataforma sin nombre a la vista (27 dic 2026):** Carlos entró en `/plataforma/` y no sabía de qué app era: todas llevan el mismo estilo y «Fichaje» salía solo en letra pequeña. Regla: el nombre de la app, en grande y con su icono, arriba en todas las pantallas de su `/plataforma/`. Prueba: que se lea y mida al menos 22 px.

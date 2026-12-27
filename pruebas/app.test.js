@@ -190,6 +190,8 @@ const plat = 'plataforma@prueba.test'; await q(`insert into comun.negocios (slug
   if (PARTE === 'plataforma') {
   // ---------- 3. plataforma: opciones, enlaces, alta ----------
   const pl = await movil(); await pl.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: WEB }); await entrar(pl, '/plataforma/', plat); await pl.waitForSelector('[data-slug=prueba-uno]'); await pl.foto('06-plataforma');
+  es('la plataforma dice bien claro que es la de Fichaje', (await pl.locator('.cab-app b').innerText()) === 'Fichaje' && (await pl.locator('.cab-app b').evaluate((e) => parseFloat(getComputedStyle(e).fontSize))) >= 22 && /Empresas que usan Fichaje/.test(await pl.dice()));
+  await pl.evaluate(() => { document.documentElement.style.fontSize = '150%'; }); await espera(200); es('plataforma al 150%: no se sale', !(await seSale(pl))); await pl.foto('06b-plataforma-grande'); await pl.evaluate(() => { document.documentElement.style.fontSize = ''; });
   await pl.click('[data-slug=prueba-uno]'); await pl.click('#copiar'); await espera(200);
   es('copiar enlaces', (await pl.evaluate(() => navigator.clipboard.readText())) === `App del equipo: ${WEB}/?e=prueba-uno\nPanel del dueño: ${WEB}/panel/?e=prueba-uno`);
   es('las opciones nacen apagadas', (await pl.locator('input[type=checkbox]:checked').count()) === 0);
